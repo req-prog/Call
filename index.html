@@ -1,0 +1,68 @@
+<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VoiceCall</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.0/dist/umd/supabase.min.js"></script>
+<style>
+body{font-family:system-ui;background:#111;color:#eee;margin:0;padding:16px;max-width:480px;margin:auto}
+h1{font-size:20px}button,select,input{font-size:18px;padding:12px;border-radius:10px;border:0;margin:4px 0;width:100%;box-sizing:border-box}
+button{background:#3b82f6;color:#fff}button.g{background:#333}button.r{background:#dc2626}input{background:#222;color:#fff;text-align:center;letter-spacing:6px}
+.c{background:#1b1b1b;border-radius:12px;padding:12px;margin:10px 0}small{color:#999}#st{margin-top:8px;font-size:16px}
+</style></head><body>
+<h1>🎙 VoiceCall</h1>
+<div class="c"><b>1. Голос</b>
+<select id="fx"><option value="1,0">Обычный</option><option value="0.75,0">Низкий (мужской)</option><option value="1.35,0">Высокий (женский)</option><option value="1.8,0">Бурундук</option><option value="0.55,0">Монстр</option><option value="1,1">Робот</option><option value="0.8,1">Злой робот</option><option value="0.9,2">🥫 Консервная банка (старый телефон, бас)</option></select>
+<div id="dev"><small>Устройство: определяем…</small></div>
+<button id="mic">Включить микрофон</button></div>
+<div class="c"><b>2. Звонок</b><br><small>Оба вводят одинаковый код комнаты. Лучше в наушниках.</small>
+<input id="room" inputmode="numeric" maxlength="6" placeholder="1234">
+<button id="go">📞 Позвонить</button>
+<button id="end" class="r" style="display:none">Завершить</button>
+<div id="st"><small>Не подключено</small></div></div>
+<audio id="a" autoplay playsinline></audio>
+<script>
+const SB_URL='https://umfmcinbddiuoweoiyyn.supabase.co',SB_KEY='sb_publishable_QxNWmZIdmXDZbUCgppFUpQ_0nykoUyo';
+const sb=supabase.createClient(SB_URL,SB_KEY);
+const $=i=>document.getElementById(i);const st=t=>$('st').innerHTML='<small>'+t+'</small>';
+let ctx,node,dest,pc,ch,pend=[],me=Math.random().toString(36).slice(2);
+const W=`class P extends AudioWorkletProcessor{constructor(){super();this.b=new Float32Array(48000);this.w=0;this.ph=0;this.r=1;this.m=0;this.t=0;this.l1=0;this.l2=0;this.l3=0;this.h=0;this.c=0;this.cb=new Float32Array(160);this.ci=0;const k=f=>1-Math.exp(-6.283*f/sampleRate);this.a1=k(150);this.a2=k(3400);this.a3=k(300);this.port.onmessage=e=>{this.r=e.data[0];this.m=e.data[1]}}
+rd(p){const N=this.b.length,d=p*2400+1;let x=this.w-d;if(x<0)x+=N;const i=Math.floor(x),f=x-i;return this.b[i]*(1-f)+this.b[(i+1)%N]*f}
+process(I,O){const x=I[0][0],y=O[0][0];if(!x)return true;for(let n=0;n<x.length;n++){this.b[this.w]=x[n];this.ph+=(1-this.r)/2400;if(this.ph>=1)this.ph-=1;if(this.ph<0)this.ph+=1;const q=(this.ph+.5)%1;
+let s=this.rd(this.ph)*Math.sin(Math.PI*this.ph)**2+this.rd(q)*Math.sin(Math.PI*q)**2;
+if(this.m==1){this.t+=6.283*60/sampleRate;s*=Math.sin(this.t)}
+else if(this.m==2){this.l1+=this.a1*(s-this.l1);this.l3+=this.a3*(s-this.l3);const hp=s-this.l3;this.l2+=this.a2*(hp-this.l2);
+let v=(this.l2+this.l1*6)*10;v=Math.tanh(v*2);if(this.c++%6==0)this.h=Math.round(v*24)/24;v=this.h;
+v+=0.6*this.cb[this.ci];this.cb[this.ci]=v;this.ci=(this.ci+1)%160;v+=(Math.random()-.5)*0.05;s=Math.tanh(v)*0.9}y[n]=s;this.w=(this.w+1)%this.b.length}return true}}registerProcessor('p',P)`;
+let allowed=false;
+const OK=/redmi\s*13c|23100RN82L|23108RN04Y|2310FPCA4G|2310FPCA4I/i;
+function lock(m){allowed=OK.test(m)||OK.test(navigator.userAgent);
+ $('dev').innerHTML='<small>Устройство: '+(m||'неизвестно')+(allowed?' ✅ смена голоса включена':' 🔒 смена голоса только на Redmi 13C')+'</small>';
+ $('fx').disabled=!allowed;if(!allowed)$('fx').value='1,0';fx()}
+(navigator.userAgentData?navigator.userAgentData.getHighEntropyValues(['model']).then(v=>lock(v.model)).catch(()=>lock('')):Promise.resolve(lock('')));
+function fx(){if(node)node.port.postMessage(allowed?$('fx').value.split(',').map(Number):[1,0])}
+$('fx').onchange=fx;
+$('mic').onclick=async()=>{try{
+ctx=new AudioContext();const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});
+await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([W],{type:'text/javascript'})));
+node=new AudioWorkletNode(ctx,'p',{outputChannelCount:[1]});dest=ctx.createMediaStreamDestination();
+ctx.createMediaStreamSource(s).connect(node);node.connect(dest);fx();$('mic').textContent='Микрофон включён ✅'}catch(e){alert('Ошибка: '+e.message)}};
+const send=(type,data)=>ch.send({type:'broadcast',event:type,payload:{from:me,...data}});
+function mkpc(){pend=[];pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:['turn:openrelay.metered.ca:80','turn:openrelay.metered.ca:443?transport=tcp'],username:'openrelayproject',credential:'openrelayproject'}]});
+dest.stream.getAudioTracks().forEach(t=>pc.addTrack(t,dest.stream));
+pc.ontrack=e=>{$('a').srcObject=e.streams[0]};
+pc.onicecandidate=e=>e.candidate&&send('ice',{c:e.candidate});
+pc.onconnectionstatechange=()=>st(({connected:'🟢 Разговор идёт',connecting:'Соединяем…',failed:'❌ Не удалось соединиться',disconnected:'Связь пропала'})[pc.connectionState]||pc.connectionState)}
+async function flush(){for(const c of pend.splice(0))await pc.addIceCandidate(c).catch(()=>{})}
+$('go').onclick=async()=>{
+if(!dest)return alert('Сначала включи микрофон');const room=$('room').value.trim();if(!room)return alert('Введи код комнаты');
+$('go').style.display='none';$('end').style.display='block';st('Ждём собеседника в комнате '+room+'…');
+ch=sb.channel('voicecall-'+room,{config:{broadcast:{self:false}}});
+ch.on('broadcast',{event:'ready'},async({payload:p})=>{ // кто был в комнате раньше — звонит
+ mkpc();await pc.setLocalDescription(await pc.createOffer());send('offer',{sdp:pc.localDescription})});
+ch.on('broadcast',{event:'offer'},async({payload:p})=>{
+ mkpc();await pc.setRemoteDescription(p.sdp);await flush();await pc.setLocalDescription(await pc.createAnswer());send('answer',{sdp:pc.localDescription})});
+ch.on('broadcast',{event:'answer'},async({payload:p})=>{await pc.setRemoteDescription(p.sdp);await flush()});
+ch.on('broadcast',{event:'ice'},async({payload:p})=>{if(pc&&pc.remoteDescription)await pc.addIceCandidate(p.c).catch(()=>{});else pend.push(p.c)});
+ch.on('broadcast',{event:'bye'},()=>{pc&&pc.close();st('Собеседник завершил звонок')});
+ch.subscribe(s=>{if(s==='SUBSCRIBED')send('ready',{})})};
+$('end').onclick=()=>{try{send('bye',{})}catch(e){}pc&&pc.close();ch&&sb.removeChannel(ch);$('go').style.display='block';$('end').style.display='none';st('Завершено')};
+</script></body></html>
